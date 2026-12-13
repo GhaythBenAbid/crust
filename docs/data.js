@@ -2,7 +2,7 @@
 // the page renders everything from this object.
 window.CRUST = {
   version: "0.1.0",
-  updated: "2026-11-19",
+  updated: "2026-12-13",
   machine: "Apple M1 Pro, macOS, loopback test server, hyperfine (process launch included)",
 
   // Fixed order + fixed color per tool (color follows the entity).
@@ -31,14 +31,14 @@ window.CRUST = {
   ],
 
   // Differential test suite: same command through curl and crust, outputs compared.
-  tests: { passing: 101, total: 138 },
+  tests: { passing: 102, total: 139 },
 
   roadmap: [
     { status: "done", title: "HTTP/1.1 over HTTP and HTTPS", note: "rustls + ring, verified with Mozilla roots" },
     { status: "done", title: "curl-style flags and exit codes", note: "-X -H -d -o -O -L -i -I -v -s -S -f -k -A -e -u -w -m" },
     { status: "done", title: "URL globbing and connection reuse", note: "[1-100], {a,b}, keep-alive pool" },
     { status: "done", title: "Benchmark suite", note: "hyperfine against both curls" },
-    { status: "done", title: "Differential test harness", note: "138 cases comparing crust with curl" },
+    { status: "done", title: "Differential test harness", note: "139 cases comparing crust with curl" },
     { status: "progress", title: "Close compatibility gaps", note: "URL encoding" },
     { status: "planned", title: "Proxies", note: "-x, http_proxy / https_proxy / no_proxy, CONNECT" },
     { status: "planned", title: "Keychain certificates and --cacert", note: "trust what macOS trusts" },
