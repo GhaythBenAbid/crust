@@ -140,10 +140,24 @@ fn urlencode_data(arg: &str) -> Result<Vec<u8>> {
     Ok(encoded)
 }
 
+fn has_nonzero_mantissa(v: &str) -> bool {
+    let s = v.trim();
+    let s = s.strip_prefix(['+', '-']).unwrap_or(s);
+    let mantissa = match s.find(['e', 'E']) {
+        Some(i) => &s[..i],
+        None => s,
+    };
+    mantissa.bytes().any(|b| matches!(b, b'1'..=b'9'))
+}
+
 fn parse_secs(name: &str, v: &str) -> Result<Option<Duration>> {
     let invalid = || usage(format!("option --{name}: expected a proper numerical parameter"));
     let seconds = v.parse::<f64>().map_err(|_| invalid())?;
-    if seconds == 0.0 {
+    if seconds == 0.0 && has_nonzero_mantissa(v) {
+        return Err(invalid());
+    }
+    // curl treats a timeout of zero whole milliseconds as no limit.
+    if (0.0..0.001).contains(&seconds) {
         return Ok(None);
     }
     Duration::try_from_secs_f64(seconds).map(Some).map_err(|_| invalid())
@@ -370,6 +384,61 @@ mod tests {
         let o = p(&["-m", "0.25", "-m", "0", "--connect-timeout", "0.5", "--connect-timeout", "0.0", "x.com"]);
         assert_eq!(o.max_time, None);
         assert_eq!(o.connect_timeout, None);
+    }
+
+    #[test]
+    fn submillisecond_timeouts_clear_previous_values() {
+        let o = p(&[
+            "-m",
+            "1",
+            "--max-time",
+            "0.0009",
+            "--connect-timeout",
+            "2",
+            "--connect-timeout",
+            "0.0001",
+            "x.com",
+        ]);
+        assert_eq!(o.max_time, None);
+        assert_eq!(o.connect_timeout, None);
+
+        let o = p(&[
+            "-m",
+            "0.00099999999999999999",
+            "--connect-timeout",
+            "9.9999999999999999e-4",
+            "x.com",
+        ]);
+        assert_eq!(o.max_time, Some(Duration::from_millis(1)));
+        assert_eq!(o.connect_timeout, Some(Duration::from_millis(1)));
+
+        let o = p(&["-m", "1", "-m", "-0", "--connect-timeout", "2", "--connect-timeout", "-0.0", "x.com"]);
+        assert_eq!(o.max_time, None);
+        assert_eq!(o.connect_timeout, None);
+
+        let o = p(&["-m", "0.001", "--connect-timeout", "1e-3", "x.com"]);
+        assert_eq!(o.max_time, Some(Duration::from_millis(1)));
+        assert_eq!(o.connect_timeout, Some(Duration::from_millis(1)));
+    }
+
+    #[test]
+    fn invalid_timeouts_are_usage_errors() {
+        for flag in ["max-time", "connect-timeout"] {
+            for value in ["-0.0001", "-1e-400", "1e-400", "NaN", "inf", "oops"] {
+                assert_eq!(parse_secs(flag, value).unwrap_err().code, E_USAGE);
+            }
+        }
+        for args in [
+            vec!["-m".into(), "-1e-400".into(), "x.com".into()],
+            vec!["--connect-timeout".into(), "-1e-400".into(), "x.com".into()],
+            vec!["-m".into(), "1e-400".into(), "x.com".into()],
+            vec!["--connect-timeout".into(), "1e-400".into(), "x.com".into()],
+        ] {
+            match parse(args) {
+                Err(e) => assert_eq!(e.code, E_USAGE),
+                Ok(_) => panic!("expected usage error"),
+            }
+        }
     }
 
     #[test]
